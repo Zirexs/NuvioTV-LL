@@ -1837,7 +1837,11 @@ fun PlayerRuntimeController.onEvent(
             if (_uiState.value.serverAudioTracks.isNotEmpty()) {
                 selectServerAudio(event.index)
             } else {
-                rememberAudioSelection(event.index)
+                // An external track's identity is local to this source pair; do not overwrite
+                // the upstream remembered embedded-audio preference with that transient track.
+                if (_uiState.value.audioTracks.getOrNull(event.index)?.externalAudioSyncKey == null) {
+                    rememberAudioSelection(event.index)
+                }
                 selectAudioTrack(event.index)
             }
             _uiState.update {

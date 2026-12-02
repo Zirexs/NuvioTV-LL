@@ -11,6 +11,7 @@ internal class ExternalAudioSyncSession(
     val secondaryUrl: String,
     val declaredOffsetMs: Int?
 ) {
+    var selectedTrackIdentity: String? = null
     var trackKey: String? = null
     var profile: ExternalAudioSyncProfile? = null
     var pendingAnchor: ExternalAudioSyncPoint? = null
@@ -26,12 +27,14 @@ private fun PlayerRuntimeController.activeExternalAudioSyncSession(): ExternalAu
         isReleasingPlayer) return null
     val track = _uiState.value.audioTracks.getOrNull(_uiState.value.selectedAudioTrackIndex)
     val externalKey = track?.externalAudioSyncKey ?: return null
-    val key = ExternalAudioSyncProfile.key(listOf(
-        navigationArgs.profileId?.toString().orEmpty(), contentType.orEmpty(), contentId.orEmpty(),
-        id.videoId.orEmpty(), id.season?.toString().orEmpty(), id.episode?.toString().orEmpty(),
-        id.primaryUrl, session.secondaryUrl, externalKey
-    ))
-    if (session.trackKey != key) {
+    // The pair is immutable for this session; do not hash signed URLs on every progress tick.
+    if (session.selectedTrackIdentity != externalKey) {
+        val key = ExternalAudioSyncProfile.key(listOf(
+            navigationArgs.profileId?.toString().orEmpty(), contentType.orEmpty(), contentId.orEmpty(),
+            id.videoId.orEmpty(), id.season?.toString().orEmpty(), id.episode?.toString().orEmpty(),
+            id.primaryUrl, session.secondaryUrl, externalKey
+        ))
+        session.selectedTrackIdentity = externalKey
         session.trackKey = key
         session.profile = externalAudioSyncStore.read(key)
             ?: ExternalAudioSyncProfile.constant(session.declaredOffsetMs ?: 0)
