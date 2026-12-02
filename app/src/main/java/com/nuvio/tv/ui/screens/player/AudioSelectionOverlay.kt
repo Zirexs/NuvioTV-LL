@@ -88,7 +88,8 @@ internal fun AudioSelectionOverlay(
     onNightModeChange: (NightMode) -> Unit,
     onPersistAmplificationChange: (Boolean) -> Unit,
     onDismiss: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onAddExternalAudio: ((String) -> Boolean)? = null
 ) {
     val tracksFocusRequester = remember { FocusRequester() }
     val delayMinusFocusRequester = remember { FocusRequester() }
@@ -211,6 +212,9 @@ internal fun AudioSelectionOverlay(
                         onTrackFocused = { lastFocusedAudioIndex = it },
                         onTrackSelected = onTrackSelected
                     )
+                    if (onAddExternalAudio != null) {
+                        ExternalAudioUrlControl(onAddExternalAudio)
+                    }
                 }
                 Column(modifier = Modifier.width(268.dp)) {
                     AudioControlsContent(
