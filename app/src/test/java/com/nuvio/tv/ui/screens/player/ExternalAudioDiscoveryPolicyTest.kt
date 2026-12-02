@@ -26,6 +26,9 @@ class ExternalAudioDiscoveryPolicyTest {
         assertTrue(ExternalAudioPolicy.explicitlyLithuanianAudio(null, listOf("LT dub")))
         assertFalse(ExternalAudioPolicy.explicitlyLithuanianAudio(null, listOf("LT subtitles")))
         assertFalse(ExternalAudioPolicy.explicitlyLithuanianAudio(null, listOf("LTstream")))
+        assertTrue(ExternalAudioPolicy.explicitlyLithuanianAudio(null, listOf("Lithuanian")))
+        assertTrue(ExternalAudioPolicy.explicitlyLithuanianAudio(null, listOf("LT")))
+        assertFalse(ExternalAudioPolicy.explicitlyLithuanianAudio(null, listOf("Lithuanian subtitles")))
         assertFalse(ExternalAudioPolicy.explicitlyLithuanianAudio(listOf("en"), listOf("LT audio")))
     }
 

@@ -20,16 +20,20 @@ internal data class ExternalAudioLookupKey(
 internal data class ExternalAudioCandidate(val url: String, val offsetMs: Int?)
 
 internal object ExternalAudioCandidatePolicy {
-    fun canConsider(stream: Stream): Boolean {
+    fun rejectionReason(stream: Stream): String? {
         val hints = stream.behaviorHints
-        if (stream.isUsenet() || stream.isYouTube() || stream.serverTarget != null) return false
-        if (hints?.clearKeys != null || hints?.notWebReady == true) return false
-        if (!ExternalAudioPolicy.canUsePrimaryHeaders(hints?.proxyHeaders?.request.orEmpty())) return false
-        return ExternalAudioPolicy.explicitlyLithuanianAudio(
-            stream.clientResolve?.stream?.raw?.parsed?.languages,
-            listOf(stream.name, stream.title, stream.description, hints?.filename)
-        )
+        if (stream.isUsenet() || stream.isYouTube() || stream.serverTarget != null) return "Unsupported source type"
+        if (hints?.clearKeys != null) return "Protected media"
+        if (hints?.notWebReady == true) return "Not web-ready"
+        if (!ExternalAudioPolicy.canUsePrimaryHeaders(hints?.proxyHeaders?.request.orEmpty())) return "Requires custom request headers"
+        if (!ExternalAudioPolicy.explicitlyLithuanianAudio(
+                stream.clientResolve?.stream?.raw?.parsed?.languages,
+                listOf(stream.name, stream.title, stream.description, hints?.filename)
+            )) return "No explicit Lithuanian audio metadata"
+        return null
     }
+
+    fun canConsider(stream: Stream): Boolean = rejectionReason(stream) == null
 
     fun directUrl(stream: Stream): String? =
         stream.url?.let(ExternalAudioPolicy::normalizeHttpsUrl)
@@ -129,7 +133,9 @@ internal fun PlayerRuntimeController.maybeDiscoverExternalAudio() {
                     return@withTimeoutOrNull null
                 }
                 if (candidates.isEmpty()) {
-                    failureMessage = "Provider returned ${streams.size} stream(s); none passed audio language and compatibility checks."
+                    val reasons = streams.mapNotNull(ExternalAudioCandidatePolicy::rejectionReason)
+                        .groupingBy { it }.eachCount().entries.joinToString("; ") { "${it.key}: ${it.value}" }
+                    failureMessage = "${streams.size} result(s) rejected. $reasons"
                     return@withTimeoutOrNull null
                 }
                 failureMessage = "${candidates.size} compatible result(s), but no playable URL for selected routing."

@@ -27,7 +27,9 @@ internal object ExternalAudioPolicy {
     fun explicitlyLithuanianAudio(languages: List<String>?, labels: List<String?>): Boolean {
         val known = languages.orEmpty().filter { it.isNotBlank() }
         if (known.isNotEmpty()) return known.all(::isLithuanian)
-        return labels.filterNotNull().any { lithuanianAudioLabel.containsMatchIn(it) && !subtitleLabel.containsMatchIn(it) }
+        return labels.filterNotNull().any {
+            (isLithuanian(it) || lithuanianAudioLabel.containsMatchIn(it)) && !subtitleLabel.containsMatchIn(it)
+        }
     }
 
     /** Do not accidentally query a series root or a different episode. */
