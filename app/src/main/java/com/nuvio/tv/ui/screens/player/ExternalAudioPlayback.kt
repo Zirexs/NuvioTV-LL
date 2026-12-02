@@ -42,12 +42,14 @@ private fun ExternalAudioPlaybackIdentity.durationMs(): Long = when (val engine 
 /** A separate audio source is attached only after a bounded duration compatibility probe. */
 internal fun PlayerRuntimeController.queueExternalLithuanianAudio(
     rawUrl: String,
-    select: Boolean = true
+    select: Boolean = true,
+    declaredOffsetMs: Int? = null
 ): Boolean {
     val identity = externalAudioPlaybackIdentity() ?: return false
     val url = ExternalAudioPolicy.normalizeHttpsUrl(rawUrl) ?: return false
     if (url == identity.primaryUrl || identity.durationMs() <= 0L) return false
     if (externalAudioAttachmentJob?.isActive == true) return false
+    if (externalAudioSyncSession?.identity == identity) return false
     val configAtRequest = if (select) null else externalAudioSettings.read() ?: return false
 
     externalAudioAttachmentJob = scope.launch {
@@ -59,6 +61,8 @@ internal fun PlayerRuntimeController.queueExternalLithuanianAudio(
             if (select) Toast.makeText(context, "External audio rejected: duration unavailable or different cut.", Toast.LENGTH_LONG).show()
             return@launch
         }
+        val session = ExternalAudioSyncSession(identity, url, declaredOffsetMs)
+        externalAudioSyncSession = session
         val attached = when (val owner = identity.owner) {
             is NuvioMpvSurfaceView -> owner.queueExternalAudio(url, select = false).also {
                 if (it) markMpvTracksStale()
@@ -66,6 +70,7 @@ internal fun PlayerRuntimeController.queueExternalLithuanianAudio(
             is ExoPlayer -> attachExternalAudioExo(owner, url)
             else -> false
         }
+        if (!attached && externalAudioSyncSession === session) externalAudioSyncSession = null
         if (select && !attached) Toast.makeText(context, "External audio could not be attached.", Toast.LENGTH_SHORT).show()
     }
     return true

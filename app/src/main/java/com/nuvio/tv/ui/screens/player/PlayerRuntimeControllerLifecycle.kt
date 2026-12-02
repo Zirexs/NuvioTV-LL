@@ -71,6 +71,7 @@ internal fun PlayerRuntimeController.releasePlayer(
     externalAudioAttachmentJob = null
     externalAudioLastLookup = null
     externalAudioExoSession = null
+    externalAudioSyncSession = null
     mpvTrackRefreshJob?.cancel()
     mpvTrackRefreshJob = null
     mpvTrackRefreshInProgress = false

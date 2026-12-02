@@ -89,7 +89,9 @@ internal fun AudioSelectionOverlay(
     onPersistAmplificationChange: (Boolean) -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
-    onAddExternalAudio: ((String) -> Boolean)? = null
+    onAddExternalAudio: ((String) -> Boolean)? = null,
+    onMarkExternalSync: (() -> Unit)? = null,
+    onResetExternalSync: (() -> Unit)? = null
 ) {
     val tracksFocusRequester = remember { FocusRequester() }
     val delayMinusFocusRequester = remember { FocusRequester() }
@@ -214,6 +216,18 @@ internal fun AudioSelectionOverlay(
                     )
                     if (onAddExternalAudio != null) {
                         ExternalAudioUrlControl(onAddExternalAudio)
+                    }
+                    if (tracks.firstOrNull { it.index == selectedIndex }?.externalAudioSyncKey != null) {
+                        onMarkExternalSync?.let { mark ->
+                            androidx.tv.material3.Button(onClick = mark, modifier = Modifier.fillMaxWidth()) {
+                                Text("Mark sync point")
+                            }
+                        }
+                        onResetExternalSync?.let { reset ->
+                            androidx.tv.material3.Button(onClick = reset, modifier = Modifier.fillMaxWidth()) {
+                                Text("Reset external audio sync")
+                            }
+                        }
                     }
                 }
                 Column(modifier = Modifier.width(268.dp)) {

@@ -2129,6 +2129,8 @@ fun PlayerScreen(
             onAddExternalAudio = if (uiState.serverAudioTracks.isEmpty()) {
                 { url -> viewModel.controller.queueExternalLithuanianAudio(url) }
             } else null,
+            onMarkExternalSync = { viewModel.controller.markExternalAudioSyncPoint() },
+            onResetExternalSync = { viewModel.controller.resetExternalAudioSync() },
             onDismiss = { viewModel.onEvent(PlayerEvent.OnDismissTransientOverlay) },
             modifier = Modifier
                 .fillMaxSize()

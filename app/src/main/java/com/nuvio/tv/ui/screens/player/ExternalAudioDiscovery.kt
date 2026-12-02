@@ -16,6 +16,8 @@ internal data class ExternalAudioLookupKey(
     val identity: ExternalAudioPlaybackIdentity
 )
 
+internal data class ExternalAudioCandidate(val url: String, val offsetMs: Int?)
+
 internal object ExternalAudioCandidatePolicy {
     fun canConsider(stream: Stream): Boolean {
         val hints = stream.behaviorHints
@@ -30,6 +32,14 @@ internal object ExternalAudioCandidatePolicy {
 
     fun directUrl(stream: Stream): String? =
         stream.url?.let(ExternalAudioPolicy::normalizeHttpsUrl)
+
+    fun candidate(stream: Stream, url: String): ExternalAudioCandidate {
+        val hints = stream.behaviorHints
+        val offset = hints?.audioDelayMs?.takeIf {
+            hints.audioDelayLanguage == null || ExternalAudioPolicy.isLithuanian(hints.audioDelayLanguage)
+        }
+        return ExternalAudioCandidate(url, offset)
+    }
 
     fun isCachedRealDebrid(stream: Stream): Boolean =
         stream.isDirectDebrid() && DebridProviders.byId(stream.clientResolve?.service)?.id ==
@@ -63,7 +73,7 @@ internal fun PlayerRuntimeController.maybeDiscoverExternalAudio() {
 
     externalAudioLookupJob = scope.launch {
         try {
-            val url = withTimeoutOrNull(12_000) {
+            val candidate = withTimeoutOrNull(12_000) {
                 val addon = addonRepository.getInstalledAddons().first().firstOrNull {
                     it.enabled && ExternalAudioPolicy.providerBaseUrl(it.baseUrl) == config.provider &&
                         it.resources.any { resource ->
@@ -82,7 +92,7 @@ internal fun PlayerRuntimeController.maybeDiscoverExternalAudio() {
                 ExternalAudioPolicy.contentRequest(contentType, contentId, currentVideoId, currentSeason, currentEpisode) != request ||
                 _uiState.value.audioTracks.any { ExternalAudioPolicy.isLithuanian(it.language) }
             ) return@launch
-            queueExternalLithuanianAudio(url, select = false)
+            queueExternalLithuanianAudio(candidate.url, select = false, declaredOffsetMs = candidate.offsetMs)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
@@ -93,7 +103,7 @@ internal fun PlayerRuntimeController.maybeDiscoverExternalAudio() {
 
 private suspend fun PlayerRuntimeController.findExternalAudioUrl(
     streams: List<Stream>, key: ExternalAudioLookupKey
-): String? {
+): ExternalAudioCandidate? {
     val config = key.config
     if (config.routing != ExternalAudioRouting.DIRECT) {
         // Only explicitly cached Real-Debrid candidates. Do not launch a local torrent.
@@ -104,11 +114,13 @@ private suspend fun PlayerRuntimeController.findExternalAudioUrl(
             if (!playable.debridResolved) continue
             if (!ExternalAudioCandidatePolicy.canConsider(playable)) continue
             val url = ExternalAudioCandidatePolicy.directUrl(playable)
-            if (url != null && url != key.primaryUrl) return url
+            if (url != null && url != key.primaryUrl) return ExternalAudioCandidatePolicy.candidate(playable, url)
         }
         if (config.routing == ExternalAudioRouting.REAL_DEBRID_ONLY) return null
     }
     // A provider can return a direct HTTPS stream. No P2P, arbitrary browser URL or usenet fallback.
-    return streams.asSequence().mapNotNull(ExternalAudioCandidatePolicy::directUrl)
-        .firstOrNull { it != key.primaryUrl }
+    return streams.asSequence().mapNotNull { stream ->
+        ExternalAudioCandidatePolicy.directUrl(stream)?.takeIf { it != key.primaryUrl }
+            ?.let { ExternalAudioCandidatePolicy.candidate(stream, it) }
+    }.firstOrNull()
 }

@@ -169,6 +169,7 @@ private fun PlayerRuntimeController.disposeExoPlayerBeforeRebuild() {
     }
     _exoPlayer = null
     externalAudioExoSession = null
+    if (externalAudioSyncSession?.identity?.owner is ExoPlayer) externalAudioSyncSession = null
     playbackSpeedAwareAudioSink = null
 }
 

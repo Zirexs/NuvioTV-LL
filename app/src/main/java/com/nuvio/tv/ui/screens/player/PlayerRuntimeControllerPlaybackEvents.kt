@@ -133,6 +133,7 @@ internal object StreamDelayScope {
 
 /** Audio panel change: [delayMs] is the new total delay shown to the user. */
 internal fun PlayerRuntimeController.applyAudioDelay(delayMs: Int) {
+    if (adjustExternalAudioDelay(delayMs)) return
     audioDelayParts = audioDelayParts.withManualTotal(delayMs)
     applyEffectiveAudioDelay()
     audioDelayParts.persistableDeviceMs?.let { persistAudioDelayForCurrentRoute(it) }
@@ -140,7 +141,7 @@ internal fun PlayerRuntimeController.applyAudioDelay(delayMs: Int) {
 
 /** Pushes the current total delay to the UI state and the active engine. */
 internal fun PlayerRuntimeController.applyEffectiveAudioDelay() {
-    val totalMs = audioDelayParts.totalMs
+    val totalMs = (audioDelayParts.totalMs.toLong() + externalAudioCorrectionMs()).coerceIn(-60_000L, 60_000L).toInt()
     audioDelayUs.set(totalMs.toLong() * 1000L)
     _exoPlayer?.getAssHandlerCompat()?.let { it.audioDelayUs = totalMs.toLong() * 1000L }
     _uiState.update { it.copy(audioDelayMs = totalMs) }
@@ -464,6 +465,7 @@ internal fun PlayerRuntimeController.startProgressUpdates() {
                     // session in sync with the state sampled by this existing progress tick.
                     refreshMpvMediaSession()
                     updateMpvTracksOnTick()
+                    refreshExternalAudioSync(pos)
                     updateMpvChaptersOnTick()
                     recomputeChapterSkipIntervalsIfNeeded()
                     updateActiveSkipInterval(pos)
@@ -487,6 +489,7 @@ internal fun PlayerRuntimeController.startProgressUpdates() {
             _exoPlayer?.let { player ->
                 maybeDiscoverExternalAudio()
                 val pos = player.currentPosition.coerceAtLeast(0L)
+                refreshExternalAudioSync(pos)
                 val playerDuration = player.duration
                 if (playerDuration > lastKnownDuration) {
                     lastKnownDuration = playerDuration

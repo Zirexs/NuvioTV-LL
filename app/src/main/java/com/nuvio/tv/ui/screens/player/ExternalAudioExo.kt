@@ -107,6 +107,8 @@ internal fun PlayerRuntimeController.tryExternalAudioExoFallback(player: ExoPlay
     val position = player.currentPosition.coerceAtLeast(0L)
     val play = player.playWhenReady && !userPausedManually
     session.url = null
+    if (externalAudioSyncSession?.identity?.owner === player) externalAudioSyncSession = null
+    applyEffectiveAudioDelay()
     session.pendingOriginalSelection = null
     session.fallbackInProgress = true
     scope.launch {
