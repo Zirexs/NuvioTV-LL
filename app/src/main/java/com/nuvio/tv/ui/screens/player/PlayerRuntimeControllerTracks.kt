@@ -113,7 +113,8 @@ internal fun PlayerRuntimeController.updateAvailableTracks(tracks: Tracks) {
                     val langDisplay = format.language?.takeIf { it != "und" }?.let {
                         com.nuvio.tv.ui.util.languageCodeToName(it)
                     }
-                    val baseName = format.label ?: langDisplay ?: context.getString(com.nuvio.tv.R.string.player_track_audio_fallback, audioTracks.size + 1)
+                    val trackName = format.label ?: langDisplay ?: context.getString(com.nuvio.tv.R.string.player_track_audio_fallback, audioTracks.size + 1)
+                    val baseName = if (isExternalAudioExoGroup(trackGroup.mediaTrackGroup.id)) "External audio: $trackName" else trackName
                     val suffix = listOfNotNull(codecName, channelLayout).joinToString(" ")
                     val displayName = if (suffix.isNotEmpty()) "$baseName ($suffix)" else baseName
 
@@ -126,7 +127,8 @@ internal fun PlayerRuntimeController.updateAvailableTracks(tracks: Tracks) {
                             codec = codecName,
                             channelCount = format.channelCount.takeIf { it > 0 },
                             isSelected = isSelected,
-                            sampleRate = format.sampleRate.takeIf { it > 0 }
+                            sampleRate = format.sampleRate.takeIf { it > 0 },
+                            externalAudioSyncKey = if (isExternalAudioExoGroup(trackGroup.mediaTrackGroup.id)) "exo:${trackGroup.mediaTrackGroup.id}:$i" else null
                         )
                     )
                 }

@@ -168,6 +168,8 @@ private fun PlayerRuntimeController.disposeExoPlayerBeforeRebuild() {
         runCatching { player.release() }
     }
     _exoPlayer = null
+    externalAudioExoSession = null
+    if (externalAudioSyncSession?.identity?.owner is ExoPlayer) externalAudioSyncSession = null
     playbackSpeedAwareAudioSink = null
 }
 
@@ -1166,7 +1168,7 @@ internal fun PlayerRuntimeController.initializePlayer(
                         "bufferEngine=${playerSettings.bufferEngineEnabled} parallel=${mediaSourceFactory.useParallelConnections} " +
                         "vodCache=${mediaSourceFactory.vodCacheEnabled} tunneling=$tunnelingActive"
                 )
-                val initialMediaSource = mediaSourceFactory.createMediaSource(
+                val originalMediaSource = mediaSourceFactory.createMediaSource(
                     context = context,
                     url = url,
                     headers = headers,
@@ -1182,6 +1184,7 @@ internal fun PlayerRuntimeController.initializePlayer(
                     clearKeys = currentClearKeys
                 )
 
+                val initialMediaSource = registerExternalAudioExoPrimary(this, originalMediaSource)
                 if (initialResumePosition > 0L) {
                     setMediaSource(initialMediaSource, initialResumePosition)
                     clearPendingInitialResumePosition()
@@ -1503,6 +1506,8 @@ internal fun PlayerRuntimeController.initializePlayer(
                     }
 
                     override fun onTracksChanged(tracks: Tracks) {
+                        if (_exoPlayer !== this@apply || isReleasingPlayer) return
+                        preserveExternalAudioOriginalSelection(this@apply, tracks)
                         updateAvailableTracks(tracks)
                     }
 
@@ -1554,6 +1559,7 @@ internal fun PlayerRuntimeController.initializePlayer(
                         if (streamFallbackSession != null &&
                             (_exoPlayer !== this@apply || streamFallbackJob?.isActive == true)) return
                         if (isReleasingPlayer && error.errorCode == PlaybackException.ERROR_CODE_TIMEOUT) return
+                        if (tryExternalAudioExoFallback(this@apply)) return
                         cancelFirstFrameWatchdog()
                         val detailedError = error.toDisplayMessage(context)
                         if (returnToFeatureAfterExtraFailure(detailedError)) return

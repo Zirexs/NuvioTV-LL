@@ -65,6 +65,14 @@ internal fun PlayerRuntimeController.releasePlayer(
     exoChapterLoadJob?.cancel()
     exoChapterLoadJob = null
     mpvChaptersStreamUrl = null
+    externalAudioLookupJob?.cancel()
+    externalAudioLookupJob = null
+    externalAudioAttachmentJob?.cancel()
+    externalAudioAttachmentJob = null
+    externalAudioLastLookup = null
+    externalAudioExoSession = null
+    externalAudioSyncSession = null
+    _uiState.update { it.copy(externalAudioLookupStatus = null, externalAudioAttachmentStatus = null) }
     mpvTrackRefreshJob?.cancel()
     mpvTrackRefreshJob = null
     mpvTrackRefreshInProgress = false

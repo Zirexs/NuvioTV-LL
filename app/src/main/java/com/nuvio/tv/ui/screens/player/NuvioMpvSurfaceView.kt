@@ -654,6 +654,24 @@ class NuvioMpvSurfaceView @JvmOverloads constructor(
         return false
     }
 
+    /**
+     * Queue an external audio track without replacing the video. The regular track-list
+     * observer exposes it in the existing audio picker when MPV finishes opening it.
+     * Never forward a primary stream's custom HTTP headers to an independent host.
+     */
+    internal fun queueExternalAudio(url: String, select: Boolean = true): Boolean {
+        if (!initialized || !isPositionFromRequestedMedia() || !hasVideoTrackSelectedNow()) return false
+        if (ExternalAudioPolicy.normalizeHttpsUrl(url) != url) return false
+        return runCatching {
+            val headerFields = mpv.getPropertyString("http-header-fields")
+            if (!headerFields.isNullOrBlank() && headerFields != "[]") return false
+            // The async prefix keeps the potentially slow network open off the UI thread.
+            // cached reuses a track if the same source has already been added.
+            mpv.command("async", "audio-add", url, if (select) "cached" else "auto", "External audio (verify language and sync)")
+            true
+        }.getOrDefault(false)
+    }
+
     fun selectAudioTrackById(trackId: Int): Boolean {
         if (!initialized) return false
         return runCatching {

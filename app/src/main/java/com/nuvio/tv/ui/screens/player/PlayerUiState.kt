@@ -116,6 +116,8 @@ data class PlayerUiState(
     val showChapterTitle: Boolean = true,
     val showChaptersPanel: Boolean = false,
     val audioDelayMs: Int = 0,
+    val externalAudioLookupStatus: String? = null,
+    val externalAudioAttachmentStatus: String? = null,
     val audioAmplificationDb: Int = 0,
     val isAudioAmplificationAvailable: Boolean = false,
     val persistAudioAmplification: Boolean = false,
@@ -332,7 +334,8 @@ data class TrackInfo(
     val channelCount: Int? = null,
     val isForced: Boolean = false,
     val isSelected: Boolean = false,
-    val sampleRate: Int? = null
+    val sampleRate: Int? = null,
+    val externalAudioSyncKey: String? = null
 )
 
 data class NextEpisodeInfo(

@@ -364,6 +364,7 @@ internal fun PlayerRuntimeController.updateMpvTracksOnTick() {
     }
     if (!isUsingMpvEngine() || mpvTrackRefreshInProgress || mpvView == null) return
     val state = _uiState.value
+    maybeDiscoverExternalAudio()
     markMpvTextTracksScannedIfReady(hasInternalSubtitleTracks = state.subtitleTracks.isNotEmpty())
     maybeRestorePendingAudioSelectionAfterSubtitleRefresh(state.audioTracks)
     applyPersistedTrackPreference(
@@ -449,7 +450,8 @@ private fun PlayerRuntimeController.applyMpvTrackSnapshot(snapshot: MpvTrackSnap
                 trackId = track.id.toString(),
                 codec = track.codec,
                 channelCount = track.channelCount,
-                isSelected = track.isSelected
+                isSelected = track.isSelected,
+                externalAudioSyncKey = if (track.isExternal && track.name == "External audio (verify language and sync)") "mpv:${track.id}" else null
             )
         }
 

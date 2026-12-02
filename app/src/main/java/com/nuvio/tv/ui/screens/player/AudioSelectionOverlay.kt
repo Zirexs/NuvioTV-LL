@@ -88,7 +88,12 @@ internal fun AudioSelectionOverlay(
     onNightModeChange: (NightMode) -> Unit,
     onPersistAmplificationChange: (Boolean) -> Unit,
     onDismiss: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onAddExternalAudio: ((String) -> Boolean)? = null,
+    onMarkExternalSync: (() -> Unit)? = null,
+    onResetExternalSync: (() -> Unit)? = null,
+    externalAudioLookupStatus: String? = null,
+    externalAudioAttachmentStatus: String? = null
 ) {
     val tracksFocusRequester = remember { FocusRequester() }
     val delayMinusFocusRequester = remember { FocusRequester() }
@@ -188,6 +193,14 @@ internal fun AudioSelectionOverlay(
                 modifier = Modifier.padding(bottom = NuvioTheme.spacing.sm)
             )
 
+            listOfNotNull(externalAudioLookupStatus, externalAudioAttachmentStatus).distinct().forEach { status ->
+                Text(
+                    text = status,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color.White.copy(alpha = 0.9f),
+                    modifier = Modifier.padding(bottom = 4.dp)
+                )
+            }
             Row(
                 horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md),
                 verticalAlignment = Alignment.Top,
@@ -209,7 +222,24 @@ internal fun AudioSelectionOverlay(
                             else -> persistFocusRequester
                         },
                         onTrackFocused = { lastFocusedAudioIndex = it },
-                        onTrackSelected = onTrackSelected
+                        onTrackSelected = onTrackSelected,
+                        footer = if (onAddExternalAudio != null) {
+                            {
+                                ExternalAudioUrlControl(onAddExternalAudio)
+                                if (tracks.firstOrNull { it.index == selectedIndex }?.externalAudioSyncKey != null) {
+                                    onMarkExternalSync?.let { mark ->
+                                        androidx.tv.material3.Button(onClick = mark, modifier = Modifier.fillMaxWidth()) {
+                                            Text("Mark sync point")
+                                        }
+                                    }
+                                    onResetExternalSync?.let { reset ->
+                                        androidx.tv.material3.Button(onClick = reset, modifier = Modifier.fillMaxWidth()) {
+                                            Text("Reset external audio sync")
+                                        }
+                                    }
+                                }
+                            }
+                        } else null
                     )
                 }
                 Column(modifier = Modifier.width(268.dp)) {
@@ -254,9 +284,10 @@ private fun AudioTracksContent(
     initialFocusRequester: FocusRequester,
     rightFocusRequester: FocusRequester,
     onTrackFocused: (Int) -> Unit,
-    onTrackSelected: (Int) -> Unit
+    onTrackSelected: (Int) -> Unit,
+    footer: (@Composable () -> Unit)? = null
 ) {
-    if (tracks.isEmpty()) {
+    if (tracks.isEmpty() && footer == null) {
         Text(
             text = stringResource(R.string.audio_lang_default),
             style = MaterialTheme.typography.bodyLarge,
@@ -274,6 +305,15 @@ private fun AudioTracksContent(
             .heightIn(max = 620.dp)
             .fillMaxWidth()
     ) {
+        if (tracks.isEmpty()) {
+            item(key = "empty-audio-tracks") {
+                Text(
+                    text = stringResource(R.string.audio_lang_default),
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = Color.White.copy(alpha = 0.7f)
+                )
+            }
+        }
         items(items = tracks, key = { track -> track.index }) { track ->
             AudioTrackCard(
                 track = track,
@@ -289,6 +329,16 @@ private fun AudioTracksContent(
                     null
                 }
             )
+        }
+        if (footer != null) {
+            item(key = "external-audio-controls") {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    footer()
+                }
+            }
         }
     }
 }

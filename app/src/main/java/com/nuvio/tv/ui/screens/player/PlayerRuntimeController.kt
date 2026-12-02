@@ -668,6 +668,13 @@ class PlayerRuntimeController(
     internal var mpvMediaSessionPlayer: MpvMediaSessionPlayer? = null
     internal var ffmpegAudioRenderer: FfmpegAudioRenderer? = null
     internal var mpvView: NuvioMpvSurfaceView? = null
+    internal val externalAudioSettings by lazy { ExternalAudioSettings(context) }
+    internal var externalAudioLastLookup: ExternalAudioLookupKey? = null
+    internal var externalAudioLookupJob: Job? = null
+    internal var externalAudioAttachmentJob: Job? = null
+    internal var externalAudioExoSession: ExternalAudioExoSession? = null
+    internal val externalAudioSyncStore by lazy { ExternalAudioSyncStore(context) }
+    internal var externalAudioSyncSession: ExternalAudioSyncSession? = null
     internal val subtitleCueTracker = SubtitleCueTracker()
     internal val styledSubtitles = StyledSubtitlePresenter()
     internal var mpvInitializationInProgress: Boolean = false
@@ -869,13 +876,13 @@ class PlayerRuntimeController(
                     val audio = state.audioTracks.getOrNull(state.selectedAudioTrackIndex)
                     val subtitle = state.subtitleTracks.getOrNull(state.selectedSubtitleTrackIndex)
                     listOf(
-                        audio != null, audio?.language,
+                        audio != null, audio?.language, audio?.externalAudioSyncKey,
                         subtitle != null, subtitle?.language,
                         state.selectedAddonSubtitle != null
                     )
                 }
                 .distinctUntilChanged()
-                .collect { syncStreamDelayWithSelectedTracks() }
+                .collect { syncStreamDelayWithSelectedTracks(forceApply = true) }
         }
     }
 
