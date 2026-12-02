@@ -671,6 +671,8 @@ class PlayerRuntimeController(
     internal val externalAudioSettings by lazy { ExternalAudioSettings(context) }
     internal var externalAudioLastLookup: ExternalAudioLookupKey? = null
     internal var externalAudioLookupJob: Job? = null
+    internal var externalAudioAttachmentJob: Job? = null
+    internal var externalAudioExoSession: ExternalAudioExoSession? = null
     internal val subtitleCueTracker = SubtitleCueTracker()
     internal val styledSubtitles = StyledSubtitlePresenter()
     internal var mpvInitializationInProgress: Boolean = false

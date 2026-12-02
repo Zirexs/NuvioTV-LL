@@ -13,7 +13,7 @@ internal data class ExternalAudioLookupKey(
     val config: ExternalAudioConfig,
     val request: ExternalAudioRequest,
     val primaryUrl: String,
-    val view: NuvioMpvSurfaceView
+    val identity: ExternalAudioPlaybackIdentity
 )
 
 internal object ExternalAudioCandidatePolicy {
@@ -49,16 +49,14 @@ internal fun PlayerRuntimeController.maybeDiscoverExternalAudio() {
         externalAudioLastLookup = null
         return
     }
-    if (!isUsingMpvEngine() || !hasRenderedFirstFrame || currentClearKeys != null) return
-    if (!ExternalAudioPolicy.canUsePrimaryHeaders(currentHeaders)) return
+    val identity = externalAudioPlaybackIdentity() ?: return
     val state = _uiState.value
     if (state.serverAudioTracks.isNotEmpty() || state.audioTracks.isEmpty()) return
     if (state.audioTracks.any { ExternalAudioPolicy.isLithuanian(it.language) }) return
-    val view = mpvView ?: return
     val request = ExternalAudioPolicy.contentRequest(
         contentType, contentId, currentVideoId, currentSeason, currentEpisode
     ) ?: return
-    val key = ExternalAudioLookupKey(config, request, currentStreamUrl, view)
+    val key = ExternalAudioLookupKey(config, request, currentStreamUrl, identity)
     if (externalAudioLastLookup == key) return
     externalAudioLookupJob?.cancel()
     externalAudioLastLookup = key
@@ -80,7 +78,7 @@ internal fun PlayerRuntimeController.maybeDiscoverExternalAudio() {
             } ?: return@launch
             // A lookup may finish after switching episodes, source, engine, or config.
             if (externalAudioLastLookup != key || externalAudioSettings.read() != config ||
-                !isUsingMpvEngine() || mpvView !== view || currentStreamUrl != key.primaryUrl ||
+                externalAudioPlaybackIdentity() != identity ||
                 ExternalAudioPolicy.contentRequest(contentType, contentId, currentVideoId, currentSeason, currentEpisode) != request ||
                 _uiState.value.audioTracks.any { ExternalAudioPolicy.isLithuanian(it.language) }
             ) return@launch

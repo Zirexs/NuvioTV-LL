@@ -56,6 +56,17 @@ internal object ExternalAudioPolicy {
         } else trimmed
     }
 
+    /**
+     * A duration match rejects obvious alternate cuts and frame-rate conversions.
+     * It is a screening check, not proof of lip synchronization.
+     */
+    fun durationsCompatible(primaryMs: Long, secondaryMs: Long): Boolean {
+        if (primaryMs <= 0L || secondaryMs <= 0L) return false
+        val tolerance = (primaryMs / 1000L).coerceIn(1000L, 4000L)
+        val difference = maxOf(primaryMs, secondaryMs) - minOf(primaryMs, secondaryMs)
+        return difference <= tolerance
+    }
+
     fun canUsePrimaryHeaders(headers: Map<String, String>): Boolean =
         headers.all { (key, value) -> value.isBlank() || key.equals("User-Agent", ignoreCase = true) }
 }

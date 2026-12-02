@@ -339,17 +339,6 @@ internal fun PlayerRuntimeController.resumeForLifecycle() {
     }
 }
 
-/** Manual external audio is opt-in and only supported on ordinary internal MPV sessions. */
-internal fun PlayerRuntimeController.queueExternalLithuanianAudio(rawUrl: String, select: Boolean = true): Boolean {
-    if (!isUsingMpvEngine() || currentClearKeys != null) return false
-    if (!ExternalAudioPolicy.canUsePrimaryHeaders(currentHeaders)) return false
-    val url = ExternalAudioPolicy.normalizeHttpsUrl(rawUrl) ?: return false
-    val view = mpvView ?: return false
-    if (!view.queueExternalAudio(url, select)) return false
-    markMpvTracksStale()
-    return true
-}
-
 /** Makes the next progress tick re-read the mpv track list. Safe to call from any thread. */
 internal fun PlayerRuntimeController.markMpvTracksStale() {
     mpvTrackRefreshGate.markStale()

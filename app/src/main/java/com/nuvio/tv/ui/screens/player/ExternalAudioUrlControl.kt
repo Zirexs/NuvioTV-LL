@@ -53,7 +53,7 @@ internal fun ExternalAudioUrlControl(onAdd: (String) -> Boolean) {
                     enabled = ExternalAudioPolicy.normalizeHttpsUrl(url) != null,
                     onClick = {
                         message = if (onAdd(url)) {
-                            "Audio requested. Select the track when it appears; original tracks remain available."
+                            "Checking duration. Select the track if it appears; original tracks remain available."
                         } else {
                             "Could not request audio. Check playback and source compatibility."
                         }

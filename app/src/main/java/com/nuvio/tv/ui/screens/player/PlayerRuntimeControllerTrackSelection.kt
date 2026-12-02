@@ -610,7 +610,7 @@ internal fun PlayerRuntimeController.attachAddonSubtitleViaMediaReload(subtitle:
     val playWhenReady = player.playWhenReady
 
     player.setMediaSource(
-        mediaSourceFactory.createMediaSource(
+        updateExternalAudioExoPrimary(player, mediaSourceFactory.createMediaSource(
             context = context,
             url = currentStreamUrl,
             headers = currentHeaders,
@@ -623,7 +623,7 @@ internal fun PlayerRuntimeController.attachAddonSubtitleViaMediaReload(subtitle:
             cacheKey = currentStreamCacheKey,
             bluray = currentStreamBluray,
             clearKeys = currentClearKeys
-        ),
+        )),
         currentPosition
     )
     player.prepare()

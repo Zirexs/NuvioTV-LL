@@ -2126,9 +2126,7 @@ fun PlayerScreen(
                 viewModel.onEvent(PlayerEvent.OnSetCenterMixLevelDb(it))
             },
             onNightModeChange = { viewModel.onEvent(PlayerEvent.OnSetNightMode(it)) },
-            onAddExternalAudio = if (uiState.internalPlayerEngine == InternalPlayerEngine.MVP_PLAYER &&
-                uiState.serverAudioTracks.isEmpty()
-            ) {
+            onAddExternalAudio = if (uiState.serverAudioTracks.isEmpty()) {
                 { url -> viewModel.controller.queueExternalLithuanianAudio(url) }
             } else null,
             onDismiss = { viewModel.onEvent(PlayerEvent.OnDismissTransientOverlay) },
