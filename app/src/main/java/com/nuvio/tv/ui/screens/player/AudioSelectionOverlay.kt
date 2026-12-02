@@ -212,23 +212,25 @@ internal fun AudioSelectionOverlay(
                             else -> persistFocusRequester
                         },
                         onTrackFocused = { lastFocusedAudioIndex = it },
-                        onTrackSelected = onTrackSelected
+                        onTrackSelected = onTrackSelected,
+                        footer = if (onAddExternalAudio != null) {
+                            {
+                                ExternalAudioUrlControl(onAddExternalAudio)
+                                if (tracks.firstOrNull { it.index == selectedIndex }?.externalAudioSyncKey != null) {
+                                    onMarkExternalSync?.let { mark ->
+                                        androidx.tv.material3.Button(onClick = mark, modifier = Modifier.fillMaxWidth()) {
+                                            Text("Mark sync point")
+                                        }
+                                    }
+                                    onResetExternalSync?.let { reset ->
+                                        androidx.tv.material3.Button(onClick = reset, modifier = Modifier.fillMaxWidth()) {
+                                            Text("Reset external audio sync")
+                                        }
+                                    }
+                                }
+                            }
+                        } else null
                     )
-                    if (onAddExternalAudio != null) {
-                        ExternalAudioUrlControl(onAddExternalAudio)
-                    }
-                    if (tracks.firstOrNull { it.index == selectedIndex }?.externalAudioSyncKey != null) {
-                        onMarkExternalSync?.let { mark ->
-                            androidx.tv.material3.Button(onClick = mark, modifier = Modifier.fillMaxWidth()) {
-                                Text("Mark sync point")
-                            }
-                        }
-                        onResetExternalSync?.let { reset ->
-                            androidx.tv.material3.Button(onClick = reset, modifier = Modifier.fillMaxWidth()) {
-                                Text("Reset external audio sync")
-                            }
-                        }
-                    }
                 }
                 Column(modifier = Modifier.width(268.dp)) {
                     AudioControlsContent(
@@ -272,9 +274,10 @@ private fun AudioTracksContent(
     initialFocusRequester: FocusRequester,
     rightFocusRequester: FocusRequester,
     onTrackFocused: (Int) -> Unit,
-    onTrackSelected: (Int) -> Unit
+    onTrackSelected: (Int) -> Unit,
+    footer: (@Composable () -> Unit)? = null
 ) {
-    if (tracks.isEmpty()) {
+    if (tracks.isEmpty() && footer == null) {
         Text(
             text = stringResource(R.string.audio_lang_default),
             style = MaterialTheme.typography.bodyLarge,
@@ -292,6 +295,15 @@ private fun AudioTracksContent(
             .heightIn(max = 620.dp)
             .fillMaxWidth()
     ) {
+        if (tracks.isEmpty()) {
+            item(key = "empty-audio-tracks") {
+                Text(
+                    text = stringResource(R.string.audio_lang_default),
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = Color.White.copy(alpha = 0.7f)
+                )
+            }
+        }
         items(items = tracks, key = { track -> track.index }) { track ->
             AudioTrackCard(
                 track = track,
@@ -307,6 +319,16 @@ private fun AudioTracksContent(
                     null
                 }
             )
+        }
+        if (footer != null) {
+            item(key = "external-audio-controls") {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    footer()
+                }
+            }
         }
     }
 }
