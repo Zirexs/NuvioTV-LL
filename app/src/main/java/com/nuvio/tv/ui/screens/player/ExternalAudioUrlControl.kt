@@ -6,6 +6,19 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button as DialogButton
+import androidx.compose.material3.Text as DialogText
+import androidx.compose.material3.MaterialTheme as DialogTheme
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.runtime.Composable
@@ -32,40 +45,50 @@ internal fun ExternalAudioUrlControl(onAdd: (String) -> Boolean) {
     message?.let { Text(it, modifier = Modifier.padding(top = 6.dp)) }
     ExternalAudioProviderControl()
     if (open) {
+        val keyboard = LocalSoftwareKeyboardController.current
+        val submitFocus = remember { FocusRequester() }
+        val submit = {
+            if (ExternalAudioPolicy.normalizeHttpsUrl(url) != null) {
+                keyboard?.hide()
+                message = if (onAdd(url)) {
+                    "Checking duration. Select the track if it appears; original tracks remain available."
+                } else {
+                    "Could not request audio. Check playback and source compatibility."
+                }
+                url = ""
+                open = false
+            }
+        }
+        DialogTheme(colorScheme = externalAudioDialogColors) {
         AlertDialog(
-            onDismissRequest = { open = false; url = "" },
-            title = { Text("External audio") },
+            onDismissRequest = { keyboard?.hide(); open = false; url = "" },
+            title = { DialogText("External audio") },
             text = {
-                Column {
-                    Text("Enter an authorized HTTPS audio or media URL for the same cut of this title.")
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    DialogText("Enter an authorized HTTPS audio or media URL for the same cut of this title.")
                     OutlinedTextField(
                         value = url,
                         onValueChange = { url = it },
-                        label = { Text("HTTPS URL") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+                        label = { DialogText("HTTPS URL") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Done),
+                        keyboardActions = KeyboardActions(onDone = { submit() }),
                         singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier.fillMaxWidth().focusProperties { down = submitFocus; next = submitFocus }
                     )
                 }
             },
             confirmButton = {
-                Button(
+                DialogButton(
                     enabled = ExternalAudioPolicy.normalizeHttpsUrl(url) != null,
-                    onClick = {
-                        message = if (onAdd(url)) {
-                            "Checking duration. Select the track if it appears; original tracks remain available."
-                        } else {
-                            "Could not request audio. Check playback and source compatibility."
-                        }
-                        url = ""
-                        open = false
-                    }
-                ) { Text("Add audio") }
+                    onClick = submit,
+                    modifier = Modifier.focusRequester(submitFocus)
+                ) { DialogText("Add audio") }
             },
             dismissButton = {
-                Button(onClick = { open = false; url = "" }) { Text("Cancel") }
+                DialogButton(onClick = { keyboard?.hide(); open = false; url = "" }) { DialogText("Cancel") }
             }
         )
+        }
     }
 }
 
@@ -94,44 +117,62 @@ private fun ExternalAudioProviderControl() {
     ) { Text(if (config == null) "Automatic audio lookup: off" else "Automatic audio lookup: on") }
 
     if (open) {
+        val keyboard = LocalSoftwareKeyboardController.current
+        val routingFocus = remember { FocusRequester() }
+        val submit = {
+            if (settings.save(provider, routing)) {
+                keyboard?.hide()
+                config = settings.read()
+                provider = ""
+                open = false
+            }
+        }
+        DialogTheme(colorScheme = externalAudioDialogColors) {
         AlertDialog(
-            onDismissRequest = { provider = ""; open = false },
-            title = { Text("Automatic Lithuanian audio lookup") },
+            onDismissRequest = { keyboard?.hide(); provider = ""; open = false },
+            title = { DialogText("Automatic Lithuanian audio lookup") },
             text = {
-                Column {
-                    Text("Choose an installed, authorized addon. Lookup uses the exact title or episode ID. Discovered audio is added to the track menu for you to verify.")
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    DialogText("Enter the URL of an installed, authorized addon.")
                     OutlinedTextField(
                         value = provider,
                         onValueChange = { provider = it },
-                        label = { Text("Installed addon manifest URL") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+                        label = { DialogText("Installed addon manifest URL") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Done),
+                        keyboardActions = KeyboardActions(onDone = { submit() }),
                         singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier.fillMaxWidth().focusProperties { down = routingFocus; next = routingFocus }
                     )
-                    Button(
+                    DialogButton(
                         onClick = { routing = ExternalAudioRouting.entries[(routing.ordinal + 1) % ExternalAudioRouting.entries.size] },
-                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
-                    ) { Text(routingLabel(routing)) }
-                    Text("Debrid modes only resolve explicitly cached Real-Debrid results using the existing account. No P2P fallback.")
-                    Button(onClick = {
+                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp).focusRequester(routingFocus)
+                    ) { DialogText(routingLabel(routing)) }
+                    DialogText("Debrid routing uses compatible cached results only. No P2P fallback.")
+                    DialogButton(onClick = {
+                        keyboard?.hide()
                         settings.disable()
                         config = null
                         provider = ""
                         open = false
-                    }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) { Text("Disable automatic lookup") }
+                    }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) { DialogText("Disable automatic lookup") }
                 }
             },
             confirmButton = {
-                Button(
+                DialogButton(
                     enabled = ExternalAudioPolicy.providerBaseUrl(provider) != null,
-                    onClick = {
-                        if (settings.save(provider, routing)) config = settings.read()
-                        provider = ""
-                        open = false
-                    }
-                ) { Text("Save and enable") }
+                    onClick = submit
+                ) { DialogText("Save and enable") }
             },
-            dismissButton = { Button(onClick = { provider = ""; open = false }) { Text("Cancel") } }
+            dismissButton = { DialogButton(onClick = { keyboard?.hide(); provider = ""; open = false }) { DialogText("Cancel") } }
         )
+        }
     }
 }
+
+private val externalAudioDialogColors = darkColorScheme(
+    primary = Color(0xFFD4C8FF),
+    onPrimary = Color(0xFF21193D),
+    surface = Color(0xFF202124),
+    onSurface = Color(0xFFF4F4F5),
+    onSurfaceVariant = Color(0xFFCCCACE)
+)
