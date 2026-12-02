@@ -40,7 +40,7 @@ internal fun ExternalAudioUrlControl(onAdd: (String) -> Boolean) {
     var url by remember { mutableStateOf("") }
     var message by remember { mutableStateOf<String?>(null) }
     Button(onClick = { url = ""; message = null; open = true }, modifier = Modifier.fillMaxWidth()) {
-        Text("Add external Lithuanian audio")
+        Text("Add direct audio URL")
     }
     message?.let { Text(it, modifier = Modifier.padding(top = 6.dp)) }
     ExternalAudioProviderControl()

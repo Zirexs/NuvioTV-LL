@@ -6,6 +6,7 @@ import com.nuvio.tv.core.network.NetworkResult
 import com.nuvio.tv.domain.model.Stream
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -51,52 +52,106 @@ internal object ExternalAudioCandidatePolicy {
  * Add the discovered track without forcing a switch: identical title IDs do not prove
  * identical edits, languages inside a container, or synchronization.
  */
+internal fun PlayerRuntimeController.reportExternalAudioLookup(message: String?) {
+    if (_uiState.value.externalAudioLookupStatus != message) {
+        _uiState.update { it.copy(externalAudioLookupStatus = message) }
+    }
+}
+
 internal fun PlayerRuntimeController.maybeDiscoverExternalAudio() {
     val config = externalAudioSettings.read()
     if (config == null) {
         externalAudioLookupJob?.cancel()
         externalAudioLookupJob = null
         externalAudioLastLookup = null
+        reportExternalAudioLookup(null)
         return
     }
-    val identity = externalAudioPlaybackIdentity() ?: return
     val state = _uiState.value
+    if (state.audioTracks.any { it.externalAudioSyncKey != null }) {
+        reportExternalAudioLookup("External track available in audio menu.")
+        return
+    }
+    if (state.audioTracks.any { ExternalAudioPolicy.isLithuanian(it.language) }) {
+        reportExternalAudioLookup("Lithuanian audio already available.")
+        return
+    }
+    val identity = externalAudioPlaybackIdentity() ?: run {
+        if (externalAudioLastLookup == null) {
+            reportExternalAudioLookup("Waiting for compatible, ready playback.")
+        }
+        return
+    }
     if (state.serverAudioTracks.isNotEmpty() || state.audioTracks.isEmpty()) return
-    if (state.audioTracks.any { ExternalAudioPolicy.isLithuanian(it.language) }) return
     val request = ExternalAudioPolicy.contentRequest(
         contentType, contentId, currentVideoId, currentSeason, currentEpisode
-    ) ?: return
+    ) ?: run {
+        reportExternalAudioLookup("No supported exact title or episode ID.")
+        return
+    }
     val key = ExternalAudioLookupKey(config, request, currentStreamUrl, identity)
     if (externalAudioLastLookup == key) return
     externalAudioLookupJob?.cancel()
     externalAudioLastLookup = key
+    reportExternalAudioLookup("Searching installed audio provider...")
+    _uiState.update { it.copy(externalAudioAttachmentStatus = null) }
 
     externalAudioLookupJob = scope.launch {
+        fun report(message: String) {
+            if (externalAudioLastLookup == key && externalAudioSettings.read() == config) {
+                reportExternalAudioLookup(message)
+            }
+        }
         try {
+            var failureMessage = "Provider lookup timed out."
             val candidate = withTimeoutOrNull(12_000) {
                 val addon = addonRepository.getInstalledAddons().first().firstOrNull {
-                    it.enabled && ExternalAudioPolicy.providerBaseUrl(it.baseUrl) == config.provider &&
-                        it.resources.any { resource ->
-                            resource.name == "stream" && request.type in resource.types &&
-                                (resource.idPrefixes.isNullOrEmpty() || resource.idPrefixes.any { prefix -> request.videoId.startsWith(prefix) })
-                        }
-                } ?: return@withTimeoutOrNull null
+                    it.enabled && ExternalAudioPolicy.providerBaseUrl(it.baseUrl) == config.provider
+                } ?: run {
+                    failureMessage = "Provider not installed, enabled, or URL does not match."
+                    return@withTimeoutOrNull null
+                }
+                if (addon.resources.none { resource ->
+                    resource.name == "stream" && request.type in resource.types &&
+                        (resource.idPrefixes.isNullOrEmpty() || resource.idPrefixes.any { prefix -> request.videoId.startsWith(prefix) })
+                }) {
+                    failureMessage = "Provider does not advertise support for this title ID."
+                    return@withTimeoutOrNull null
+                }
                 val result = streamRepository.getStreamsFromAddon(addon, request.type, request.videoId)
-                val candidates = (result as? NetworkResult.Success)?.data.orEmpty()
-                    .filter(ExternalAudioCandidatePolicy::canConsider)
+                val streams = (result as? NetworkResult.Success)?.data ?: run {
+                    failureMessage = "Provider request failed."
+                    return@withTimeoutOrNull null
+                }
+                val candidates = streams.filter(ExternalAudioCandidatePolicy::canConsider)
+                if (streams.isEmpty()) {
+                    failureMessage = "Provider returned no streams for this title."
+                    return@withTimeoutOrNull null
+                }
+                if (candidates.isEmpty()) {
+                    failureMessage = "Provider returned ${streams.size} stream(s); none passed audio language and compatibility checks."
+                    return@withTimeoutOrNull null
+                }
+                failureMessage = "${candidates.size} compatible result(s), but no playable URL for selected routing."
                 findExternalAudioUrl(candidates, key)
-            } ?: return@launch
+            } ?: run {
+                report(failureMessage)
+                return@launch
+            }
             // A lookup may finish after switching episodes, source, engine, or config.
             if (externalAudioLastLookup != key || externalAudioSettings.read() != config ||
                 externalAudioPlaybackIdentity() != identity ||
                 ExternalAudioPolicy.contentRequest(contentType, contentId, currentVideoId, currentSeason, currentEpisode) != request ||
                 _uiState.value.audioTracks.any { ExternalAudioPolicy.isLithuanian(it.language) }
             ) return@launch
-            queueExternalLithuanianAudio(candidate.url, select = false, declaredOffsetMs = candidate.offsetMs)
+            report("Candidate found. Checking media duration...")
+            if (!queueExternalLithuanianAudio(candidate.url, select = false, declaredOffsetMs = candidate.offsetMs)) {
+                report("Candidate could not be queued in the current playback session.")
+            }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
-            // Optional discovery must never interrupt the primary stream.
+            report("Audio lookup failed; original playback retained.")
         }
     }
 }

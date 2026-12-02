@@ -91,7 +91,9 @@ internal fun AudioSelectionOverlay(
     modifier: Modifier = Modifier,
     onAddExternalAudio: ((String) -> Boolean)? = null,
     onMarkExternalSync: (() -> Unit)? = null,
-    onResetExternalSync: (() -> Unit)? = null
+    onResetExternalSync: (() -> Unit)? = null,
+    externalAudioLookupStatus: String? = null,
+    externalAudioAttachmentStatus: String? = null
 ) {
     val tracksFocusRequester = remember { FocusRequester() }
     val delayMinusFocusRequester = remember { FocusRequester() }
@@ -191,6 +193,14 @@ internal fun AudioSelectionOverlay(
                 modifier = Modifier.padding(bottom = NuvioTheme.spacing.sm)
             )
 
+            listOfNotNull(externalAudioLookupStatus, externalAudioAttachmentStatus).distinct().forEach { status ->
+                Text(
+                    text = status,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color.White.copy(alpha = 0.9f),
+                    modifier = Modifier.padding(bottom = 4.dp)
+                )
+            }
             Row(
                 horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md),
                 verticalAlignment = Alignment.Top,

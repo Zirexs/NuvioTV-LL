@@ -6,6 +6,7 @@ import android.widget.Toast
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.update
 
 internal data class ExternalAudioPlaybackIdentity(
     val primaryUrl: String,
@@ -47,18 +48,30 @@ internal fun PlayerRuntimeController.queueExternalLithuanianAudio(
 ): Boolean {
     val identity = externalAudioPlaybackIdentity() ?: return false
     val url = ExternalAudioPolicy.normalizeHttpsUrl(rawUrl) ?: return false
+    if (select && runCatching { java.net.URI(url).path.endsWith("/manifest.json", ignoreCase = true) }.getOrDefault(false)) {
+        _uiState.update { it.copy(externalAudioAttachmentStatus = "Use an addon manifest in Automatic audio lookup, not the manual media URL field.") }
+        return false
+    }
     if (url == identity.primaryUrl || identity.durationMs() <= 0L) return false
     if (externalAudioAttachmentJob?.isActive == true) return false
     if (externalAudioSyncSession?.identity == identity) return false
     val configAtRequest = if (select) null else externalAudioSettings.read() ?: return false
 
+    _uiState.update { it.copy(externalAudioAttachmentStatus = "Checking secondary media duration...") }
     externalAudioAttachmentJob = scope.launch {
         val duration = ExternalAudioDurationProbe.durationMs(url)
         if (externalAudioPlaybackIdentity() != identity) return@launch
         if (!select && externalAudioSettings.read() != configAtRequest) return@launch
         if (!select && _uiState.value.audioTracks.any { ExternalAudioPolicy.isLithuanian(it.language) }) return@launch
         if (duration == null || !ExternalAudioPolicy.durationsCompatible(identity.durationMs(), duration)) {
-            if (select) Toast.makeText(context, "External audio rejected: duration unavailable or different cut.", Toast.LENGTH_LONG).show()
+            val message = if (duration == null) {
+                "Secondary media duration unavailable or probe timed out."
+            } else {
+                "Duration mismatch: video ${identity.durationMs() / 1000}s, audio source ${duration / 1000}s."
+            }
+            _uiState.update { it.copy(externalAudioAttachmentStatus = message) }
+            if (!select) reportExternalAudioLookup("Candidate rejected by duration screening.")
+            if (select) Toast.makeText(context, message, Toast.LENGTH_LONG).show()
             return@launch
         }
         val session = ExternalAudioSyncSession(identity, url, declaredOffsetMs)
@@ -71,6 +84,10 @@ internal fun PlayerRuntimeController.queueExternalLithuanianAudio(
             else -> false
         }
         if (!attached && externalAudioSyncSession === session) externalAudioSyncSession = null
+        _uiState.update {
+            it.copy(externalAudioAttachmentStatus = if (attached) "Media passed duration check; attachment requested. Check audio tracks." else "Player refused external audio attachment.")
+        }
+        if (!select) reportExternalAudioLookup(if (attached) "Audio attachment requested." else "Player refused external audio.")
         if (select && !attached) Toast.makeText(context, "External audio could not be attached.", Toast.LENGTH_SHORT).show()
     }
     return true
