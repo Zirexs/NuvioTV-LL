@@ -44,7 +44,8 @@ private fun ExternalAudioPlaybackIdentity.durationMs(): Long = when (val engine 
 internal fun PlayerRuntimeController.queueExternalLithuanianAudio(
     rawUrl: String,
     select: Boolean = true,
-    declaredOffsetMs: Int? = null
+    declaredOffsetMs: Int? = null,
+    alternatives: List<ExternalAudioCandidate> = emptyList()
 ): Boolean {
     val identity = externalAudioPlaybackIdentity() ?: return false
     val url = ExternalAudioPolicy.normalizeHttpsUrl(rawUrl) ?: return false
@@ -59,33 +60,80 @@ internal fun PlayerRuntimeController.queueExternalLithuanianAudio(
 
     _uiState.update { it.copy(externalAudioAttachmentStatus = "Checking secondary media duration...") }
     externalAudioAttachmentJob = scope.launch {
-        val duration = ExternalAudioDurationProbe.durationMs(url)
-        if (externalAudioPlaybackIdentity() != identity) return@launch
-        if (!select && externalAudioSettings.read() != configAtRequest) return@launch
-        if (!select && _uiState.value.audioTracks.any { ExternalAudioPolicy.isLithuanian(it.language) }) return@launch
-        if (duration == null || !ExternalAudioPolicy.durationsCompatible(identity.durationMs(), duration)) {
-            val message = if (duration == null) {
+        fun stillCurrent(): Boolean =
+            externalAudioPlaybackIdentity() == identity &&
+                (select || externalAudioSettings.read() == configAtRequest) &&
+                (select || _uiState.value.audioTracks.none { ExternalAudioPolicy.isLithuanian(it.language) })
+        val primaryMs = identity.durationMs()
+        val candidates = (listOf(ExternalAudioCandidate(url, declaredOffsetMs)) + alternatives)
+            .distinctBy { it.url }.take(3)
+        var matched: ExternalAudioCandidate? = null
+        var mismatch: Pair<ExternalAudioCandidate, Long>? = null
+        var durationsChecked = 0
+        for (candidate in candidates) {
+            if (!stillCurrent()) return@launch
+            val duration = ExternalAudioDurationProbe.durationMs(candidate.url)
+            if (!stillCurrent()) return@launch
+            if (duration == null) continue
+            durationsChecked++
+            if (ExternalAudioPolicy.durationsCompatible(primaryMs, duration)) {
+                matched = candidate
+                break
+            }
+            if (mismatch == null || kotlin.math.abs(primaryMs - duration) < kotlin.math.abs(primaryMs - mismatch.second)) {
+                mismatch = candidate to duration
+            }
+        }
+        if (matched == null) {
+            val different = mismatch
+            var message = if (different == null) {
                 "Secondary media duration unavailable or probe timed out."
             } else {
-                "Duration mismatch: video ${identity.durationMs() / 1000}s, audio source ${duration / 1000}s."
+                "No duration match (${durationsChecked} checked): video ${primaryMs / 1000}s, closest source ${different.second / 1000}s."
             }
-            _uiState.update { it.copy(externalAudioAttachmentStatus = message) }
-            if (!select) reportExternalAudioLookup("Candidate rejected by duration screening.")
-            if (select) Toast.makeText(context, message, Toast.LENGTH_LONG).show()
-            return@launch
+            if (different != null) {
+                val hint = ExternalAudioFingerprintMatcher.rateHint(primaryMs, different.second)
+                if (hint != null) message += " $hint"
+                if (externalAudioSettings.read()?.soundtrackMatching == true) {
+                    _uiState.update { it.copy(externalAudioAttachmentStatus = "Comparing soundtrack at three points (experimental)...") }
+                    val alignment = ExternalAudioFingerprintProbe.compare(identity.primaryUrl, different.first.url, primaryMs, different.second)
+                    if (!stillCurrent()) return@launch
+                    if (alignment == null) {
+                        message += " No reliable soundtrack match within sampling budget."
+                    } else {
+                        val speedDifference = (alignment.rate - 1.0) * 100.0
+                        val formatted = String.format(java.util.Locale.ROOT, "%+.3f%%", speedDifference)
+                        // A constant offset is safe only when drift across the movie is negligible
+                        // and the delay is in range. Do not pretend a large rate mismatch is fixed.
+                        if (kotlin.math.abs(alignment.rate - 1.0) * primaryMs <= 500.0 &&
+                            kotlin.math.abs(alignment.offsetMs) <= 60_000L) {
+                            matched = different.first.copy(offsetMs = alignment.offsetMs.toInt())
+                        } else {
+                            message = "Soundtrack matched at ${alignment.anchors} points. Timeline rate difference $formatted; independent speed correction required."
+                        }
+                    }
+                }
+            }
+            if (matched == null) {
+                _uiState.update { it.copy(externalAudioAttachmentStatus = message) }
+                if (!select) reportExternalAudioLookup("No compatible audio attachment.")
+                if (select) Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+                return@launch
+            }
         }
-        val session = ExternalAudioSyncSession(identity, url, declaredOffsetMs)
+        val accepted = matched ?: return@launch
+        val session = ExternalAudioSyncSession(identity, accepted.url, accepted.offsetMs)
         externalAudioSyncSession = session
         val attached = when (val owner = identity.owner) {
-            is NuvioMpvSurfaceView -> owner.queueExternalAudio(url, select = false).also {
+            is NuvioMpvSurfaceView -> owner.queueExternalAudio(accepted.url, select = false).also {
                 if (it) markMpvTracksStale()
             }
-            is ExoPlayer -> attachExternalAudioExo(owner, url)
+            is ExoPlayer -> attachExternalAudioExo(owner, accepted.url)
             else -> false
         }
         if (!attached && externalAudioSyncSession === session) externalAudioSyncSession = null
         _uiState.update {
-            it.copy(externalAudioAttachmentStatus = if (attached) "Media passed duration check; attachment requested. Check audio tracks." else "Player refused external audio attachment.")
+            it.copy(externalAudioAttachmentStatus = if (attached) "Media passed compatibility checks; attachment requested. Check audio tracks." else "Player refused external audio attachment.")
         }
         if (!select) reportExternalAudioLookup(if (attached) "Audio attachment requested." else "Player refused external audio.")
         if (select && !attached) Toast.makeText(context, "External audio could not be attached.", Toast.LENGTH_SHORT).show()

@@ -101,6 +101,7 @@ private fun ExternalAudioProviderControl() {
     var provider by remember { mutableStateOf("") }
     var routing by remember { mutableStateOf(ExternalAudioRouting.DIRECT) }
     var offerUnlabelled by remember { mutableStateOf(false) }
+    var soundtrackMatching by remember { mutableStateOf(false) }
 
     fun routingLabel(value: ExternalAudioRouting): String = when (value) {
         ExternalAudioRouting.DIRECT -> "Direct HTTPS"
@@ -113,6 +114,7 @@ private fun ExternalAudioProviderControl() {
             provider = config?.provider.orEmpty()
             routing = config?.routing ?: ExternalAudioRouting.DIRECT
             offerUnlabelled = config?.offerUnlabelled ?: false
+            soundtrackMatching = config?.soundtrackMatching ?: false
             open = true
         },
         modifier = Modifier.fillMaxWidth().padding(top = 6.dp)
@@ -122,7 +124,7 @@ private fun ExternalAudioProviderControl() {
         val keyboard = LocalSoftwareKeyboardController.current
         val routingFocus = remember { FocusRequester() }
         val submit = {
-            if (settings.save(provider, routing, offerUnlabelled)) {
+            if (settings.save(provider, routing, offerUnlabelled, soundtrackMatching)) {
                 keyboard?.hide()
                 config = settings.read()
                 provider = ""
@@ -153,6 +155,11 @@ private fun ExternalAudioProviderControl() {
                         onClick = { offerUnlabelled = !offerUnlabelled },
                         modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
                     ) { DialogText(if (offerUnlabelled) "Offer unlabelled audio: on" else "Offer unlabelled audio: off") }
+                    DialogButton(
+                        onClick = { soundtrackMatching = !soundtrackMatching },
+                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
+                    ) { DialogText(if (soundtrackMatching) "Soundtrack matching: on" else "Soundtrack matching: off") }
+                    DialogText("Experimental audio comparison on duration mismatches. Up to 96 MiB of additional network data per comparison.")
                     DialogText("Only enable for authorized media. Unlabelled audio must be checked by listening. No P2P fallback.")
                     DialogButton(onClick = {
                         keyboard?.hide()
