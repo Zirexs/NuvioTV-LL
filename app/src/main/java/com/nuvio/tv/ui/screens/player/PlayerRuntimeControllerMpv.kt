@@ -451,7 +451,7 @@ private fun PlayerRuntimeController.applyMpvTrackSnapshot(snapshot: MpvTrackSnap
                 codec = track.codec,
                 channelCount = track.channelCount,
                 isSelected = track.isSelected,
-                externalAudioSyncKey = if (track.isExternal && track.name == "External Lithuanian audio (verify sync)") "mpv:${track.id}" else null
+                externalAudioSyncKey = if (track.isExternal && track.name == "External audio (verify language and sync)") "mpv:${track.id}" else null
             )
         }
 

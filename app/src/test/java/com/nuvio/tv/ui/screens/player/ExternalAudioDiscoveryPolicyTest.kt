@@ -32,6 +32,13 @@ class ExternalAudioDiscoveryPolicyTest {
         assertFalse(ExternalAudioPolicy.explicitlyLithuanianAudio(listOf("en"), listOf("LT audio")))
     }
 
+    @Test fun unlabelledAudioRequiresNoContradictoryLanguageMetadata() {
+        assertTrue(ExternalAudioPolicy.mayOfferUnlabelledAudio(null, listOf("1080p", "MP4")))
+        assertTrue(ExternalAudioPolicy.mayOfferUnlabelledAudio(listOf("und"), emptyList()))
+        assertFalse(ExternalAudioPolicy.mayOfferUnlabelledAudio(listOf("en"), emptyList()))
+        assertFalse(ExternalAudioPolicy.mayOfferUnlabelledAudio(null, listOf("LT subtitles")))
+    }
+
     @Test fun providerMustBeHttpsAndCredentialFree() {
         assertEquals("https://media.example.org/addon", ExternalAudioPolicy.providerBaseUrl("https://media.example.org/addon/manifest.json"))
         assertEquals("https://media.example.org/addon", ExternalAudioPolicy.providerBaseUrl("https://media.example.org/addon/"))

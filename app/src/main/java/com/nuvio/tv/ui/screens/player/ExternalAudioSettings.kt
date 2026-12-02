@@ -6,7 +6,8 @@ internal enum class ExternalAudioRouting { DIRECT, PREFER_REAL_DEBRID, REAL_DEBR
 
 internal data class ExternalAudioConfig(
     val provider: String,
-    val routing: ExternalAudioRouting
+    val routing: ExternalAudioRouting,
+    val offerUnlabelled: Boolean = false
 )
 
 /** Device-local opt-in. No media URLs, Debrid keys, or addon credentials are stored here. */
@@ -20,16 +21,17 @@ internal class ExternalAudioSettings(context: Context) {
         val normalized = ExternalAudioPolicy.providerBaseUrl(provider) ?: return null
         val mode = preferences.getString("routing", null)
         return ExternalAudioConfig(normalized,
-            ExternalAudioRouting.entries.firstOrNull { it.name == mode } ?: ExternalAudioRouting.DIRECT)
+            ExternalAudioRouting.entries.firstOrNull { it.name == mode } ?: ExternalAudioRouting.DIRECT,
+            preferences.getBoolean("offer_unlabelled", false))
     }
 
-    fun save(provider: String, routing: ExternalAudioRouting): Boolean {
+    fun save(provider: String, routing: ExternalAudioRouting, offerUnlabelled: Boolean = false): Boolean {
         val normalized = ExternalAudioPolicy.providerBaseUrl(provider) ?: return false
-        preferences.edit().putString("provider", normalized).putString("routing", routing.name).apply()
+        preferences.edit().putString("provider", normalized).putString("routing", routing.name).putBoolean("offer_unlabelled", offerUnlabelled).apply()
         return true
     }
 
     fun disable() {
-        preferences.edit().remove("provider").remove("routing").apply()
+        preferences.edit().remove("provider").remove("routing").remove("offer_unlabelled").apply()
     }
 }

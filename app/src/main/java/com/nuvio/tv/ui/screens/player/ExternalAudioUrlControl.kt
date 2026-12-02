@@ -100,6 +100,7 @@ private fun ExternalAudioProviderControl() {
     var open by remember { mutableStateOf(false) }
     var provider by remember { mutableStateOf("") }
     var routing by remember { mutableStateOf(ExternalAudioRouting.DIRECT) }
+    var offerUnlabelled by remember { mutableStateOf(false) }
 
     fun routingLabel(value: ExternalAudioRouting): String = when (value) {
         ExternalAudioRouting.DIRECT -> "Direct HTTPS"
@@ -111,6 +112,7 @@ private fun ExternalAudioProviderControl() {
         onClick = {
             provider = config?.provider.orEmpty()
             routing = config?.routing ?: ExternalAudioRouting.DIRECT
+            offerUnlabelled = config?.offerUnlabelled ?: false
             open = true
         },
         modifier = Modifier.fillMaxWidth().padding(top = 6.dp)
@@ -120,7 +122,7 @@ private fun ExternalAudioProviderControl() {
         val keyboard = LocalSoftwareKeyboardController.current
         val routingFocus = remember { FocusRequester() }
         val submit = {
-            if (settings.save(provider, routing)) {
+            if (settings.save(provider, routing, offerUnlabelled)) {
                 keyboard?.hide()
                 config = settings.read()
                 provider = ""
@@ -147,7 +149,11 @@ private fun ExternalAudioProviderControl() {
                         onClick = { routing = ExternalAudioRouting.entries[(routing.ordinal + 1) % ExternalAudioRouting.entries.size] },
                         modifier = Modifier.fillMaxWidth().padding(top = 8.dp).focusRequester(routingFocus)
                     ) { DialogText(routingLabel(routing)) }
-                    DialogText("Debrid routing uses compatible cached results only. No P2P fallback.")
+                    DialogButton(
+                        onClick = { offerUnlabelled = !offerUnlabelled },
+                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
+                    ) { DialogText(if (offerUnlabelled) "Offer unlabelled audio: on" else "Offer unlabelled audio: off") }
+                    DialogText("Only enable for authorized media. Unlabelled audio must be checked by listening. No P2P fallback.")
                     DialogButton(onClick = {
                         keyboard?.hide()
                         settings.disable()

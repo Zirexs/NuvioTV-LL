@@ -667,7 +667,7 @@ class NuvioMpvSurfaceView @JvmOverloads constructor(
             if (!headerFields.isNullOrBlank() && headerFields != "[]") return false
             // The async prefix keeps the potentially slow network open off the UI thread.
             // cached reuses a track if the same source has already been added.
-            mpv.command("async", "audio-add", url, if (select) "cached" else "auto", "External Lithuanian audio (verify sync)", "lit")
+            mpv.command("async", "audio-add", url, if (select) "cached" else "auto", "External audio (verify language and sync)")
             true
         }.getOrDefault(false)
     }

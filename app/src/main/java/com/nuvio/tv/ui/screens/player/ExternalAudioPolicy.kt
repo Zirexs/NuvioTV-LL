@@ -32,6 +32,17 @@ internal object ExternalAudioPolicy {
         }
     }
 
+    /** Unlabelled media may be offered for listening only with explicit user opt-in.
+     * Do not interpret explicit non-Lithuanian language metadata or subtitles as a dub.
+     */
+    fun mayOfferUnlabelledAudio(languages: List<String>?, labels: List<String?>): Boolean {
+        val known = languages.orEmpty().filter {
+            it.isNotBlank() && it.trim().lowercase(java.util.Locale.ROOT) !in setOf("und", "unknown", "undefined")
+        }
+        if (known.isNotEmpty()) return false
+        return labels.filterNotNull().none { subtitleLabel.containsMatchIn(it) }
+    }
+
     /** Do not accidentally query a series root or a different episode. */
     fun contentRequest(type: String?, contentId: String?, videoId: String?, season: Int?, episode: Int?): ExternalAudioRequest? {
         val id = contentId?.trim()?.takeIf(movieIdPattern::matches) ?: return null

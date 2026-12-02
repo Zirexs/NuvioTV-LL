@@ -20,28 +20,36 @@ internal data class ExternalAudioLookupKey(
 internal data class ExternalAudioCandidate(val url: String, val offsetMs: Int?)
 
 internal object ExternalAudioCandidatePolicy {
-    fun rejectionReason(stream: Stream): String? {
+    fun rejectionReason(stream: Stream, offerUnlabelled: Boolean = false): String? {
         val hints = stream.behaviorHints
         if (stream.isUsenet() || stream.isYouTube() || stream.serverTarget != null) return "Unsupported source type"
         if (hints?.clearKeys != null) return "Protected media"
         if (hints?.notWebReady == true) return "Not web-ready"
         if (!ExternalAudioPolicy.canUsePrimaryHeaders(hints?.proxyHeaders?.request.orEmpty())) return "Requires custom request headers"
-        if (!ExternalAudioPolicy.explicitlyLithuanianAudio(
-                stream.clientResolve?.stream?.raw?.parsed?.languages,
-                listOf(stream.name, stream.title, stream.description, hints?.filename)
-            )) return "No explicit Lithuanian audio metadata"
+        val languages = stream.clientResolve?.stream?.raw?.parsed?.languages
+        val labels = listOf(stream.name, stream.title, stream.description, hints?.filename)
+        if (!ExternalAudioPolicy.explicitlyLithuanianAudio(languages, labels) &&
+            !(offerUnlabelled && ExternalAudioPolicy.mayOfferUnlabelledAudio(languages, labels))
+        ) return "No explicit Lithuanian audio metadata"
         return null
     }
 
-    fun canConsider(stream: Stream): Boolean = rejectionReason(stream) == null
+    fun canConsider(stream: Stream, offerUnlabelled: Boolean = false): Boolean =
+        rejectionReason(stream, offerUnlabelled) == null
+
+    fun hasExplicitLanguage(stream: Stream): Boolean =
+        ExternalAudioPolicy.explicitlyLithuanianAudio(
+            stream.clientResolve?.stream?.raw?.parsed?.languages,
+            listOf(stream.name, stream.title, stream.description, stream.behaviorHints?.filename)
+        )
 
     fun directUrl(stream: Stream): String? =
         stream.url?.let(ExternalAudioPolicy::normalizeHttpsUrl)
 
     fun candidate(stream: Stream, url: String): ExternalAudioCandidate {
         val hints = stream.behaviorHints
-        val offset = hints?.audioDelayMs?.takeIf {
-            hints.audioDelayLanguage == null || ExternalAudioPolicy.isLithuanian(hints.audioDelayLanguage)
+        val offset = hints?.audioDelayMs?.takeIf { hasExplicitLanguage(stream) && (
+            hints.audioDelayLanguage == null || ExternalAudioPolicy.isLithuanian(hints.audioDelayLanguage))
         }
         return ExternalAudioCandidate(url, offset)
     }
@@ -127,13 +135,14 @@ internal fun PlayerRuntimeController.maybeDiscoverExternalAudio() {
                     failureMessage = "Provider request failed."
                     return@withTimeoutOrNull null
                 }
-                val candidates = streams.filter(ExternalAudioCandidatePolicy::canConsider)
+                val candidates = streams.filter { ExternalAudioCandidatePolicy.canConsider(it, config.offerUnlabelled) }
+                    .sortedByDescending { ExternalAudioCandidatePolicy.hasExplicitLanguage(it) }
                 if (streams.isEmpty()) {
                     failureMessage = "Provider returned no streams for this title."
                     return@withTimeoutOrNull null
                 }
                 if (candidates.isEmpty()) {
-                    val reasons = streams.mapNotNull(ExternalAudioCandidatePolicy::rejectionReason)
+                    val reasons = streams.mapNotNull { ExternalAudioCandidatePolicy.rejectionReason(it, config.offerUnlabelled) }
                         .groupingBy { it }.eachCount().entries.joinToString("; ") { "${it.key}: ${it.value}" }
                     failureMessage = "${streams.size} result(s) rejected. $reasons"
                     return@withTimeoutOrNull null
@@ -173,7 +182,7 @@ private suspend fun PlayerRuntimeController.findExternalAudioUrl(
             val resolved = directDebridResolver.resolveToPlayableStream(stream, key.request.season, key.request.episode)
             val playable = (resolved as? DirectDebridPlayableResult.Success)?.stream ?: continue
             if (!playable.debridResolved) continue
-            if (!ExternalAudioCandidatePolicy.canConsider(playable)) continue
+            if (!ExternalAudioCandidatePolicy.canConsider(playable, config.offerUnlabelled)) continue
             val url = ExternalAudioCandidatePolicy.directUrl(playable)
             if (url != null && url != key.primaryUrl) return ExternalAudioCandidatePolicy.candidate(playable, url)
         }
