@@ -14,6 +14,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Button
@@ -29,6 +30,7 @@ internal fun ExternalAudioUrlControl(onAdd: (String) -> Boolean) {
         Text("Add external Lithuanian audio")
     }
     message?.let { Text(it, modifier = Modifier.padding(top = 6.dp)) }
+    ExternalAudioProviderControl()
     if (open) {
         AlertDialog(
             onDismissRequest = { open = false; url = "" },
@@ -63,6 +65,73 @@ internal fun ExternalAudioUrlControl(onAdd: (String) -> Boolean) {
             dismissButton = {
                 Button(onClick = { open = false; url = "" }) { Text("Cancel") }
             }
+        )
+    }
+}
+
+@Composable
+private fun ExternalAudioProviderControl() {
+    val context = LocalContext.current
+    val settings = remember(context) { ExternalAudioSettings(context) }
+    var config by remember(settings) { mutableStateOf(settings.read()) }
+    var open by remember { mutableStateOf(false) }
+    var provider by remember { mutableStateOf("") }
+    var routing by remember { mutableStateOf(ExternalAudioRouting.DIRECT) }
+
+    fun routingLabel(value: ExternalAudioRouting): String = when (value) {
+        ExternalAudioRouting.DIRECT -> "Direct HTTPS"
+        ExternalAudioRouting.PREFER_REAL_DEBRID -> "Cached Real-Debrid preferred"
+        ExternalAudioRouting.REAL_DEBRID_ONLY -> "Cached Real-Debrid only"
+    }
+
+    Button(
+        onClick = {
+            provider = config?.provider.orEmpty()
+            routing = config?.routing ?: ExternalAudioRouting.DIRECT
+            open = true
+        },
+        modifier = Modifier.fillMaxWidth().padding(top = 6.dp)
+    ) { Text(if (config == null) "Automatic audio lookup: off" else "Automatic audio lookup: on") }
+
+    if (open) {
+        AlertDialog(
+            onDismissRequest = { provider = ""; open = false },
+            title = { Text("Automatic Lithuanian audio lookup") },
+            text = {
+                Column {
+                    Text("Choose an installed, authorized addon. Lookup uses the exact title or episode ID. Discovered audio is added to the track menu for you to verify.")
+                    OutlinedTextField(
+                        value = provider,
+                        onValueChange = { provider = it },
+                        label = { Text("Installed addon manifest URL") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Button(
+                        onClick = { routing = ExternalAudioRouting.entries[(routing.ordinal + 1) % ExternalAudioRouting.entries.size] },
+                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
+                    ) { Text(routingLabel(routing)) }
+                    Text("Debrid modes only resolve explicitly cached Real-Debrid results using the existing account. No P2P fallback.")
+                    Button(onClick = {
+                        settings.disable()
+                        config = null
+                        provider = ""
+                        open = false
+                    }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) { Text("Disable automatic lookup") }
+                }
+            },
+            confirmButton = {
+                Button(
+                    enabled = ExternalAudioPolicy.providerBaseUrl(provider) != null,
+                    onClick = {
+                        if (settings.save(provider, routing)) config = settings.read()
+                        provider = ""
+                        open = false
+                    }
+                ) { Text("Save and enable") }
+            },
+            dismissButton = { Button(onClick = { provider = ""; open = false }) { Text("Cancel") } }
         )
     }
 }

@@ -668,6 +668,9 @@ class PlayerRuntimeController(
     internal var mpvMediaSessionPlayer: MpvMediaSessionPlayer? = null
     internal var ffmpegAudioRenderer: FfmpegAudioRenderer? = null
     internal var mpvView: NuvioMpvSurfaceView? = null
+    internal val externalAudioSettings by lazy { ExternalAudioSettings(context) }
+    internal var externalAudioLastLookup: ExternalAudioLookupKey? = null
+    internal var externalAudioLookupJob: Job? = null
     internal val subtitleCueTracker = SubtitleCueTracker()
     internal val styledSubtitles = StyledSubtitlePresenter()
     internal var mpvInitializationInProgress: Boolean = false

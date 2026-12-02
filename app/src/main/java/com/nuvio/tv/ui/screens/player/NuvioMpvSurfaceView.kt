@@ -659,7 +659,7 @@ class NuvioMpvSurfaceView @JvmOverloads constructor(
      * observer exposes it in the existing audio picker when MPV finishes opening it.
      * Never forward a primary stream's custom HTTP headers to an independent host.
      */
-    internal fun queueExternalAudio(url: String): Boolean {
+    internal fun queueExternalAudio(url: String, select: Boolean = true): Boolean {
         if (!initialized || !isPositionFromRequestedMedia() || !hasVideoTrackSelectedNow()) return false
         if (ExternalAudioPolicy.normalizeHttpsUrl(url) != url) return false
         return runCatching {
@@ -667,7 +667,7 @@ class NuvioMpvSurfaceView @JvmOverloads constructor(
             if (!headerFields.isNullOrBlank() && headerFields != "[]") return false
             // The async prefix keeps the potentially slow network open off the UI thread.
             // cached reuses a track if the same source has already been added.
-            mpv.command("async", "audio-add", url, "cached", "External Lithuanian audio", "lit")
+            mpv.command("async", "audio-add", url, if (select) "cached" else "auto", "External Lithuanian audio (verify sync)", "lit")
             true
         }.getOrDefault(false)
     }
