@@ -41,7 +41,7 @@ fun CatalogDescriptorDto.toDomain(): CatalogDescriptor {
         type = ContentType.fromString(manifestType),
         rawType = manifestType,
         id = id,
-        name = name,
+        name = name?.takeIf { it.isNotBlank() } ?: id,
         extra = parseCatalogExtras(extra),
         pageSize = pageSize,
         showInHome = showInHome == true,
